@@ -33,6 +33,7 @@ pub const DASHBOARD_HTML: &str = r##"<!DOCTYPE html>
 <body>
 <h1>NEXOROUTE</h1>
 <div class="sub">One Infrastructure. Every Model. Every Agent.</div>
+<div class="card"><div class="row"><span class="dim">Admin key (if configured):</span><input id="admin-key" type="password" placeholder="admin_key" style="background:#232936;color:#e6e6e6;border:1px solid #39435a;border-radius:6px;padding:8px;font-size:14px" onchange="saveKey(this.value)"><span id="auth-note" class="dim"></span></div></div>
 
 <div class="card">
   <div class="row">
@@ -91,8 +92,12 @@ pub const DASHBOARD_HTML: &str = r##"<!DOCTYPE html>
 
 <script>
 let state = null;
+function adminHeaders() { const k = localStorage.getItem('nx_admin') || ''; return k ? {'Authorization': 'Bearer ' + k} : {}; }
+function saveKey(v) { if (v) localStorage.setItem('nx_admin', v); else localStorage.removeItem('nx_admin'); load(); }
 async function load() {
-  const r = await fetch('/api/stats');
+  const r = await fetch('/api/stats', {headers: adminHeaders()});
+  if (r.status === 401) { document.getElementById('auth-note').textContent = 'admin key required — enter it above'; document.getElementById('auth-note').className = 'bad'; return; }
+  document.getElementById('auth-note').textContent = '';
   state = await r.json();
   render();
 }
@@ -152,24 +157,24 @@ function render() {
   ).join('');
 }
 async function setMode(mode) {
-  await fetch('/api/routing', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({mode})});
+  await fetch('/api/routing', {method:'POST', headers:Object.assign({'Content-Type':'application/json'}, adminHeaders()), body: JSON.stringify({mode})});
   load();
 }
 async function setPinned(pid) {
-  await fetch('/api/routing', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({mode:'pinned', provider: pid})});
+  await fetch('/api/routing', {method:'POST', headers:Object.assign({'Content-Type':'application/json'}, adminHeaders()), body: JSON.stringify({mode:'pinned', provider: pid})});
   load();
 }
 async function setStrategy(v) {
-  await fetch('/api/routing', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({strategy: v})});
+  await fetch('/api/routing', {method:'POST', headers:Object.assign({'Content-Type':'application/json'}, adminHeaders()), body: JSON.stringify({strategy: v})});
   load();
 }
 async function probeNow() {
-  await fetch('/api/probe', {method:'POST'});
+  await fetch('/api/probe', {method:'POST', headers: adminHeaders()});
   load();
 }
 load();
 setInterval(load, 3000);
 </script>
-<div class="sub" style="text-align:center;margin-top:8px">NEXOROUTE 3.0.0 &middot; Copyright (c) 2026 Alireza Mohammadi Sani (@vyrxroot). All rights reserved.<br>Source-available under the NEXOROUTE License v1.0 — no redistribution. See LICENSE.</div>
+<div class="sub" style="text-align:center;margin-top:8px">NEXOROUTE 1.0.0 &middot; Copyright (c) 2026 Alireza Mohammadi Sani (@vyrxroot). All rights reserved.<br>Source-available under the NEXOROUTE License v1.0 — no redistribution. See LICENSE.</div>
 </body>
 </html>"##;

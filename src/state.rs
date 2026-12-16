@@ -190,7 +190,7 @@ impl ProviderState {
             if now - start >= 60 {
                 return true; // window will reset on consume
             }
-            if self.rpm_count.load(Ordering::Relaxed) >= rpm {
+            if self.rpm_count.load(Ordering::Relaxed) + self.inflight.load(Ordering::Relaxed) >= rpm {
                 return false;
             }
         }
@@ -207,7 +207,8 @@ impl ProviderState {
         let start = self.rpm_window_start.load(Ordering::Relaxed);
         if now - start >= 60 {
             if self.rpm_window_start.swap(now, Ordering::Relaxed) != now {
-                self.rpm_count.store(1, Ordering::Relaxed);
+                self.rpm_count.store(0, Ordering::Relaxed);
+                self.rpm_count.fetch_add(1, Ordering::Relaxed);
                 return;
             }
         }
@@ -537,7 +538,7 @@ pub struct AppState {
     pub probe_running: AtomicBool,
     pub global_inflight: AtomicU64,
     pub rr_counter: AtomicU64,
-    // v3 additions
+    // additions
     pub vkeys: crate::vkeys::VirtualKeys,
     pub semcache: Mutex<crate::semcache::SemanticCache>,
     pub storage: Option<Arc<crate::storage::Storage>>,

@@ -224,7 +224,7 @@ pub struct Config {
     /// Max concurrent in-flight requests across the gateway (0 = unlimited).
     #[serde(default)]
     pub max_concurrent_total: u64,
-    // ---- v3: virtual keys, guardrails, conditional routing, persistence ----
+    // ---- virtual keys, guardrails, conditional routing, persistence ----
     /// Virtual keys with per-key budgets, RPM/TPM caps and model allowlists.
     #[serde(default)]
     pub virtual_keys: Vec<VirtualKeyCfg>,

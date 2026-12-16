@@ -23,7 +23,7 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-pub const VERSION: &str = "3.0.0";
+pub const VERSION: &str = "1.0.0";
 
 /// Auth context resolved per request.
 struct AuthCtx {
@@ -594,17 +594,13 @@ fn handle_chat(state: Arc<AppState>, req: &Request, stream: &mut std::net::TcpSt
             let t0 = Instant::now();
             if stream_flag {
                 let mut writer = StreamWriter::new(stream);
-                let mut collected = String::new();
+                let mut tail: Vec<u8> = Vec::with_capacity(8192);
                 let mut total_bytes: u64 = 0;
                 let res = providers::chat_stream(p, &wire_body, timeout_ms, &mut |chunk: &[u8]| {
                     // rolling bounded tail (last 8KB) for usage estimation; total counted separately
                     total_bytes = total_bytes.saturating_add(chunk.len() as u64);
-                    collected.push_str(&String::from_utf8_lossy(chunk));
-                    if collected.len() > 8192 {
-                        let mut cut = collected.len() - 8192;
-                        while cut < collected.len() && !collected.is_char_boundary(cut) { cut += 1; }
-                        collected.drain(..cut);
-                    }
+                    tail.extend_from_slice(chunk);
+                    if tail.len() > 8192 { let cut = tail.len() - 8192; tail.drain(..cut); }
                     writer.write_chunk(chunk);
                 });
                 match res {
@@ -613,7 +609,7 @@ fn handle_chat(state: Arc<AppState>, req: &Request, stream: &mut std::net::TcpSt
                         p.release();
                         p.record_ok(lat);
                         p.consume(est_tok);
-                        let (ti, to) = { let (a, b) = usage_scan(&collected); if a > 0 || b > 0 { (a, b) } else { (est_tok, (total_bytes / 4).max(1)) } };
+                        let (ti, to) = { let tail_str = String::from_utf8_lossy(&tail).into_owned(); let (a, b) = usage_scan(&tail_str); if a > 0 || b > 0 { (a, b) } else { (est_tok, (total_bytes / 4).max(1)) } };
                         let cost = p.cost_micro(ti, to);
                         outcome = Some(ChatOutcome {
                             status: 200, body: String::new(), already_sent: true,

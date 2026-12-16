@@ -41,7 +41,7 @@ pub fn handle_mcp(state: &AppState, body: &Value) -> Value {
         "initialize" => json!({
             "protocolVersion": PROTOCOL_VERSION,
             "capabilities": {"tools": {"listChanged": false}},
-            "serverInfo": {"name": "nexoroute", "version": "3.0.0"},
+            "serverInfo": {"name": "nexoroute", "version": "1.0.0"},
             "instructions": "NEXOROUTE gateway: chat with quota-aware failover across providers, plus admin tools."
         }),
         "notifications/initialized" => json!({}),

@@ -6,7 +6,7 @@
 
 use crate::state::ProviderState;
 use crate::tls_client;
-use std::io::{Read, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::time::{Duration, Instant};
 
 pub struct UpstreamResult {
@@ -119,21 +119,6 @@ impl UpstreamBody {
             UpstreamBody::Spool(_) => serde_json::from_str(&self.to_string_lossy()).unwrap_or(serde_json::Value::Null),
         }
     }
-    pub fn write_to<W: Write>(&self, w: &mut W) -> std::io::Result<()> {
-        match self {
-            UpstreamBody::Mem(s) => w.write_all(s.as_bytes()),
-            UpstreamBody::Spool(p) => {
-                let mut f = std::fs::File::open(p)?;
-                let mut buf = [0u8; 8192];
-                loop {
-                    let n = f.read(&mut buf)?;
-                    if n == 0 { break; }
-                    w.write_all(&buf[..n])?;
-                }
-                Ok(())
-            }
-        }
-    }
     /// Streaming usage scan; never loads a spooled body into RAM.
     pub fn scan_usage(&self) -> (u64, u64) {
         match self {
@@ -160,6 +145,22 @@ impl UpstreamBody {
                 if i > 0 { result.0 = i; }
                 if o > 0 { result.1 = o; }
                 result
+            }
+        }
+    }
+}
+
+impl UpstreamBody {
+    /// Stream the body to `w` in 8KB pieces. Never loads it all into RAM.
+    pub fn write_to<W: Write>(&self, w: &mut W) -> std::io::Result<u64> {
+        match self {
+            UpstreamBody::Mem(s) => { w.write_all(s.as_bytes())?; Ok(s.len() as u64) }
+            UpstreamBody::Spool(path) => {
+                let mut f = std::fs::File::open(path)?;
+                let mut buf = [0u8; 8192];
+                let mut total: u64 = 0;
+                loop { let n = f.read(&mut buf)?; if n == 0 { break; } w.write_all(&buf[..n])?; total += n as u64; }
+                Ok(total)
             }
         }
     }
@@ -213,8 +214,6 @@ impl BodySink {
 }
 
 fn dechunk_body(raw: &UpstreamBody) -> Result<UpstreamBody, CallError> {
-    use std::io::BufRead;
-    use std::io::BufReader;
     let reader: Box<dyn Read> = match raw {
         UpstreamBody::Mem(s) => Box::new(std::io::Cursor::new(s.clone().into_bytes())),
         UpstreamBody::Spool(p) => Box::new(std::fs::File::open(p).map_err(|e| CallError::Io(e.to_string()))?),
@@ -252,6 +251,7 @@ fn dechunk_body(raw: &UpstreamBody) -> Result<UpstreamBody, CallError> {
 }
 
 
+#[derive(Debug)]
 pub enum CallError {
     Connect(String),
     Timeout,
@@ -419,11 +419,97 @@ fn http_request(
     }
     let latency = start.elapsed().as_millis() as u64;
     let raw_body = sink.finish();
-    let body = if chunked { dechunk_body(&raw_body)? } else { raw_body };
+    let body = if chunked { dechunk_streaming(&raw_body)? } else { raw_body };
     if (200..300).contains(&status) {
         Ok(UpstreamResult { status, body, latency_ms: latency })
     } else {
         Err(CallError::Http(status, body.preview_lossy(4096)))
+    }
+}
+
+fn dechunk_streaming(raw: &UpstreamBody) -> Result<UpstreamBody, CallError> {
+    let reader: Box<dyn Read + '_> = match raw {
+        UpstreamBody::Mem(s) => Box::new(std::io::Cursor::new(s.as_bytes())),
+        UpstreamBody::Spool(path) => Box::new(std::fs::File::open(path).map_err(|e| CallError::Io(e.to_string()))?),
+    };
+    let mut br = BufReader::with_capacity(8192, reader);
+    let mut sink = BodySink::new();
+    let mut line: Vec<u8> = Vec::with_capacity(64);
+    loop {
+        line.clear();
+        let n = br.read_until(b'\n', &mut line).map_err(|e| CallError::Io(e.to_string()))?;
+        if n == 0 { break; }
+        let text = String::from_utf8_lossy(&line);
+        let size_str = text.trim().split(';').next().unwrap_or("0");
+        let size = usize::from_str_radix(size_str, 16).unwrap_or(0);
+        if size == 0 {
+            loop {
+                let mut t: Vec<u8> = Vec::new();
+                let m = br.read_until(b'\n', &mut t).map_err(|e| CallError::Io(e.to_string()))?;
+                if m == 0 || t == b"\r\n" || t == b"\n" { break; }
+            }
+            break;
+        }
+        let mut left = size;
+        let mut buf = [0u8; 8192];
+        while left > 0 {
+            let take = left.min(buf.len());
+            br.read_exact(&mut buf[..take]).map_err(|e| CallError::Io(e.to_string()))?;
+            sink.push(&buf[..take])?;
+            left -= take;
+        }
+        let mut crlf: Vec<u8> = Vec::new();
+        let _ = br.read_until(b'\n', &mut crlf);
+    }
+    Ok(sink.finish())
+}
+
+/// Incremental HTTP chunked decoder for the streaming path. Decoded bytes
+/// are appended to `out` (bounded by the caller's read chunk); the size
+/// line buffer is capped at 64 bytes. Never buffers the whole body.
+struct ChunkDecoder {
+    chunked: bool,
+    in_data: bool,
+    after_data: bool,
+    done: bool,
+    line: Vec<u8>,
+    left: u64,
+}
+impl ChunkDecoder {
+    fn new(chunked: bool) -> Self { ChunkDecoder { chunked, in_data: false, after_data: false, done: false, line: Vec::with_capacity(64), left: 0 } }
+    fn feed(&mut self, data: &[u8], out: &mut Vec<u8>) {
+        if !self.chunked { out.extend_from_slice(data); return; }
+        let mut i = 0usize;
+        while i < data.len() {
+            if self.done { return; }
+            if self.after_data {
+                if data[i] == b'\n' { self.after_data = false; self.line.clear(); }
+                i += 1;
+                continue;
+            }
+            if self.in_data {
+                let avail = (data.len() - i) as u64;
+                let take = avail.min(self.left) as usize;
+                out.extend_from_slice(&data[i..i + take]);
+                i += take;
+                self.left -= take as u64;
+                if self.left == 0 { self.in_data = false; self.after_data = true; }
+                continue;
+            }
+            let b = data[i];
+            i += 1;
+            if b == b'\n' {
+                let text = String::from_utf8_lossy(&self.line);
+                let size_str = text.trim().split(';').next().unwrap_or("0");
+                let size = usize::from_str_radix(size_str, 16).unwrap_or(0);
+                self.line.clear();
+                if size == 0 { self.done = true; return; }
+                self.left = size as u64;
+                self.in_data = true;
+            } else if self.line.len() < 64 {
+                self.line.push(b);
+            }
+        }
     }
 }
 
@@ -590,8 +676,15 @@ pub fn chat_stream<F: FnMut(&[u8])>(
 ) -> Result<u64, CallError> {
     if p.kind == "demo" {
         let r = demo_chat(p, body);
-        let bytes = r.body.to_string_lossy().into_bytes();
-        on_chunk(&bytes);
+        match &r.body {
+            UpstreamBody::Mem(s) => { for c in s.as_bytes().chunks(8192) { on_chunk(c); } }
+            UpstreamBody::Spool(path) => {
+                if let Ok(mut f) = std::fs::File::open(path) {
+                    let mut b = [0u8; 8192];
+                    loop { match f.read(&mut b) { Ok(0) => break, Ok(n) => on_chunk(&b[..n]), Err(_) => break } }
+                }
+            }
+        }
         return Ok(r.latency_ms);
     }
     let (kidx, key) = effective_key(p);
@@ -615,27 +708,36 @@ pub fn chat_stream<F: FnMut(&[u8])>(
     req.push_str(&format!("Content-Length: {}\r\nConnection: close\r\n\r\n{}", body.len(), body));
     stream.write_all(req.as_bytes()).map_err(|e| CallError::Io(e.to_string()))?;
     let mut buf: Vec<u8> = Vec::with_capacity(1024);
-    let mut chunk = [0u8; 1024];
+    let mut chunk = [0u8; 8192];
     let mut header_done = false;
     let mut status: u16 = 200;
+    let mut decoder = ChunkDecoder::new(false);
+    let mut out: Vec<u8> = Vec::with_capacity(8192);
     loop {
         match stream.read(&mut chunk) {
             Ok(0) => break,
             Ok(n) => {
                 if !header_done {
                     buf.extend_from_slice(&chunk[..n]);
+                    if buf.len() > 64 * 1024 {
+                        return Err(CallError::Io("upstream headers too large".into()));
+                    }
                     if let Some(pos) = find_bytes(&buf, b"\r\n\r\n") {
                         let head = String::from_utf8_lossy(&buf[..pos]).to_string();
                         status = head.lines().next().and_then(|l| l.split_whitespace().nth(1)).and_then(|s| s.parse().ok()).unwrap_or(502);
+                        let chunked = head.to_lowercase().contains("chunked");
+                        decoder = ChunkDecoder::new(chunked);
                         let rest = buf[pos + 4..].to_vec();
                         header_done = true;
                         if !rest.is_empty() {
-                            on_chunk(&rest);
+                            decoder.feed(&rest, &mut out);
+                            if !out.is_empty() { on_chunk(&out); out.clear(); }
                         }
                         buf.clear();
                     }
                 } else {
-                    on_chunk(&chunk[..n]);
+                    decoder.feed(&chunk[..n], &mut out);
+                    if !out.is_empty() { on_chunk(&out); out.clear(); }
                 }
             }
             Err(e) => {
@@ -824,3 +926,42 @@ pub fn passthrough_str(
         Err(e) => Err(e.message()),
     }
 }
+
+#[cfg(test)]
+mod hardening_tests {
+    use super::*;
+    #[test]
+    fn dechunk_streaming_decodes() {
+        let raw = UpstreamBody::Mem("5\r\nhello\r\n6\r\n world\r\n0\r\n\r\n".to_string());
+        let out = dechunk_streaming(&raw).unwrap();
+        assert!(out.to_string_lossy().contains("hello world"));
+    }
+    #[test]
+    fn chunk_decoder_byte_by_byte() {
+        let mut d = ChunkDecoder::new(true);
+        let wire = b"5\r\nhello\r\n6\r\n world\r\n0\r\n\r\n";
+        let mut out: Vec<u8> = Vec::new();
+        for b in wire { d.feed(&[*b], &mut out); }
+        assert_eq!(String::from_utf8_lossy(&out), "hello world");
+    }
+    #[test]
+    fn chunk_decoder_passthrough() {
+        let mut d = ChunkDecoder::new(false);
+        let mut out: Vec<u8> = Vec::new();
+        d.feed(b"abc", &mut out);
+        assert_eq!(out, b"abc");
+    }
+    #[test]
+    fn body_sink_spills_to_disk() {
+        let mut sink = BodySink::new();
+        let big = vec![b'x'; 300 * 1024];
+        sink.push(&big).unwrap();
+        let body = sink.finish();
+        assert_eq!(body.len(), 300 * 1024);
+        let mut written: Vec<u8> = Vec::new();
+        let n = body.write_to(&mut written).unwrap();
+        assert_eq!(n, 300 * 1024);
+        assert_eq!(written.len(), 300 * 1024);
+    }
+}
+

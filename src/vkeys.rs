@@ -78,14 +78,16 @@ impl VirtualKeys {
         let mut by_key = HashMap::new();
         let mut keys = Vec::with_capacity(cfgs.len());
         for (i, c) in cfgs.into_iter().enumerate() {
-            by_key.insert(crate::config::expand_secret(&c.key), i);
+            let expanded = crate::config::expand_secret(&c.key);
+            by_key.insert(crate::crypto::hex(&crate::crypto::derive_key(&expanded)), i);
             keys.push(VirtualKeyState { cfg: c, usage: KeyUsage::new() });
         }
         VirtualKeys { keys, by_key, alerted: Mutex::new(HashMap::new()) }
     }
 
     pub fn find(&self, key: &str) -> Option<usize> {
-        self.by_key.get(key).copied()
+        let h = crate::crypto::hex(&crate::crypto::derive_key(key));
+        self.by_key.get(&h).copied()
     }
 
     pub fn is_empty(&self) -> bool {

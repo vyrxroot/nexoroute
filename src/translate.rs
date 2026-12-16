@@ -243,7 +243,20 @@ pub fn openai_to_gemini(body: &Value) -> Value {
                 contents.push(json!({"role":"user","parts":[{"text": content_text(m.get("content"))}]}));
             } else {
                 let r = if role == "assistant" { "model" } else { "user" };
-                contents.push(json!({"role": r, "parts": parts_to_gemini(m.get("content"))}));
+                let mut parts = match parts_to_gemini(m.get("content")) {
+                    Value::Array(a) => a,
+                    other => vec![other],
+                };
+                if let Some(calls) = m.get("tool_calls").and_then(|c| c.as_array()) {
+                    for call in calls {
+                        let f = call.get("function");
+                        let name = f.and_then(|x| x.get("name")).and_then(|x| x.as_str()).unwrap_or("");
+                        let args_raw = f.and_then(|x| x.get("arguments")).and_then(|x| x.as_str()).unwrap_or("{}");
+                        let args: Value = serde_json::from_str(args_raw).unwrap_or_else(|_| json!({}));
+                        parts.push(json!({"functionCall": {"name": name, "args": args}}));
+                    }
+                }
+                contents.push(json!({"role": r, "parts": parts}));
             }
         }
     }
@@ -432,3 +445,43 @@ pub fn to_gemini_response(resp: &Value, model: &str) -> Value {
         "modelVersion": model
     })
 }
+
+#[cfg(test)]
+mod hardening_tests {
+    use super::*;
+    #[test]
+    fn content_text_shapes() {
+        assert_eq!(content_text(None), "");
+        assert_eq!(content_text(Some(&serde_json::json!("hi"))), "hi");
+        let parts = serde_json::json!([{"type":"text","text":"a"},{"type":"text","text":"b"}]);
+        assert!(content_text(Some(&parts)).contains("a"));
+    }
+    #[test]
+    fn openai_to_anthropic_tool_call() {
+        let body = serde_json::json!({"model":"m","messages":[{"role":"assistant","content":null,"tool_calls":[{"id":"call_1","type":"function","function":{"name":"get_weather","arguments":"{\"city\":\"Tehran\"}"}}]}]});
+        let out = openai_to_anthropic(&body);
+        let s = out.to_string();
+        assert!(s.contains("tool_use"), "tool call lost: {}", s);
+        assert!(s.contains("get_weather"));
+    }
+    #[test]
+    fn openai_to_gemini_tool_call() {
+        let body = serde_json::json!({"model":"m","messages":[{"role":"assistant","content":null,"tool_calls":[{"id":"call_1","type":"function","function":{"name":"get_weather","arguments":"{\"city\":\"Tehran\"}"}}]}]});
+        let out = openai_to_gemini(&body);
+        let s = out.to_string();
+        assert!(s.contains("functionCall"), "tool call lost: {}", s);
+    }
+    #[test]
+    fn malformed_inputs_do_not_panic() {
+        let _ = openai_to_anthropic(&serde_json::json!({}));
+        let _ = openai_to_gemini(&serde_json::json!({}));
+        let _ = openai_to_anthropic(&serde_json::json!({"messages":[{"role":"user"}]}));
+        let _ = openai_to_gemini(&serde_json::json!({"messages":[{"role":"user","content":[{"type":"image_url","image_url":{"url":"data:image/png;base64,AA=="}}]}]}));
+    }
+    #[test]
+    fn usage_of_reads_openai_usage() {
+        let v = serde_json::json!({"usage":{"prompt_tokens":3,"completion_tokens":4}});
+        assert_eq!(usage_of(&v), (3, 4));
+    }
+}
+

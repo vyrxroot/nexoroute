@@ -13,6 +13,7 @@ in a **single binary that stays under 5 MB RSS even when a model returns tens of
 ![License](https://img.shields.io/badge/License-Source--Available-red)
 ![Binary](https://img.shields.io/badge/binary-~3.6MB-blue)
 ![RSS](https://img.shields.io/badge/RSS-%3C5MB-green)
+![Version](https://img.shields.io/badge/version-1.0.0-blue)
 
 </div>
 
@@ -98,14 +99,16 @@ There is **no fixed size cap** on upstream responses — the gateway adapts by i
   a single huge content string never sits in RAM.
 - Usage is scanned from a sliding 16 KB window; error previews capped at 4 KB.
 
-Measured (fake slow chunked upstream, 4 workers):
+Measured (fake chunked upstream returning a 20 MB body, 2 workers, release build):
 
 | State | RSS |
 |---|---|
-| Idle | ~1.7–2.0 MB |
-| After one 8 MB response | ~2.1 MB |
-| Peak: 4 concurrent × 8 MB | ~2.4 MB |
-| Peak: 4 concurrent × **40 MB** | ~2.4 MB |
+| Idle | ~1.74 MB (1784 KB) |
+| Peak during 20 MB response stream | ~2.02 MB (2068 KB) |
+| After the response | ~1.87 MB (1912 KB) |
+
+Reproduce: point a provider at any mock that returns a large chunked body, send one
+non-streaming chat request, and watch `VmRSS` in `/proc/<pid>/status` (also in `/metrics`).
 
 Plus: bounded worker pool (64 KB stacks), hard caps on request body/cache/log/sessions,
 `malloc_trim` after each chat, SQLite persistence **off by default** (`storage_path: ""`).
@@ -151,6 +154,21 @@ cargo test --release --locked    # unit tests
   with the panel's reverse proxy or [deploy/Caddyfile.example](deploy/Caddyfile.example) / [deploy/nginx.conf.example](deploy/nginx.conf.example).
 - **Public exposure:** always set `api_keys`/Virtual Keys and TLS. Never expose an open gateway.
 
+## 🔐 Admin & error codes
+
+- `/api/*` endpoints require `admin_key` when it is configured in `nexoroute.json`
+  (`Authorization: Bearer <admin_key>`). The dashboard has an admin-key field for this.
+  Without `admin_key` set, `/api/*` is open — **always set it before exposing the gateway**.
+- Chat endpoints accept Virtual Keys (`Authorization: Bearer <key>`) or legacy `api_keys`.
+
+| Status | Meaning |
+|---|---|
+| `401` | Missing/invalid Virtual Key, legacy API key, or admin key |
+| `413` | Request body larger than `max_body_bytes` |
+| `429` | Virtual Key budget/RPM/TPM limit, or all providers rate-limited |
+| `502` | Upstream error (after failover across candidates) |
+| `504` | Retry budget (`retry_budget_secs`) exhausted with no live provider |
+
 ## 📄 License
 
 **NEXOROUTE Source-Available License v1.0** — © 2026 Alireza Mohammadi Sani (@vyrxroot). All rights reserved.
@@ -163,3 +181,40 @@ contact the owner on GitHub (@vyrxroot). See [LICENSE](LICENSE) and [NOTICE](NOT
 ---
 
 <div align="center"><b>NEXOROUTE</b> — One Infrastructure. Every Model. Every Agent.</div>
+
+
+## Memory model & streaming
+
+- Non-streaming upstream bodies: RAM up to 64KB, then spooled to a temp file (`BodySink`). Chunked upstream responses are dechunked incrementally into the sink — the whole body is never held in RAM.
+- Streaming chat (`stream:true`): upstream chunks are decoded (chunked transfer-encoding) and forwarded as they arrive; only a bounded 8KB tail is kept for usage estimation. Backpressure is natural: the worker reads upstream only as fast as it writes to the client.
+- To measure RSS yourself: run the gateway, send a large non-streaming request against a provider/mock that returns tens of MB, and watch `VmRSS` in `/proc/<pid>/status` (also printed at startup and exposed in `/metrics`).
+
+## Security notes
+
+- Virtual keys are looked up by SHA-256-derived hash — the in-memory map key is a hash, never the plaintext key. Secret encryption (`enc:v1:`) uses ChaCha20 + HMAC-SHA256 with a random 96-bit nonce per secret and constant-time MAC comparison.
+- Upstream TLS uses rustls with the webpki root store; certificate verification is always on (no `verify=false` path).
+- `nexoroute.json`, `.env`, `*.db`, `*.pem`, `*.key` are git-ignored.
+
+## Experimental features
+
+- MCP (`/mcp`), semantic cache, and RTK token compression are **experimental**: they work on the basic paths but are not yet covered by the same test depth as chat streaming/failover. Treat their APIs as subject to change.
+
+## Failover & circuit breaker
+
+- Per-provider timeout from config (`timeout_secs`). After 5 consecutive errors a provider enters a 60s cooldown; HTTP 429 also trips a 60s cooldown. Quota checks (daily requests/tokens, RPM) run before each attempt; RPM accounting includes in-flight requests to avoid overshoot under concurrency.
+- Probing: background prober with per-model backoff (100ms..5s), configurable via `probe_interval_ms` / `probe_timeout_ms`.
+
+## Environment variables
+
+| Variable | Meaning |
+|---|---|
+| `PORT` | Listen port override |
+| `HOST` | Bind address override (default `127.0.0.1`) |
+| `NEXOROUTE_CONFIG` | Config file path override |
+
+## Releases
+
+- **v1.0.0** — first public release. Every `v*` tag builds binaries for Linux x86_64/ARM64,
+  Windows x86_64 and macOS ARM64/x86_64 and publishes them to GitHub Releases.
+  Versioning: `MAJOR.MINOR.PATCH` — bump PATCH for fixes, MINOR for features, MAJOR for breaking changes.
+

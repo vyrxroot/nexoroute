@@ -175,15 +175,32 @@ pub fn b64_decode(s: &str) -> Option<Vec<u8>> {
     Some(out)
 }
 
+/// Constant-time equality for MACs / secrets.
+pub fn ct_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() { return false; }
+    let mut diff: u8 = 0;
+    for i in 0..a.len() { diff |= a[i] ^ b[i]; }
+    diff == 0
+}
+
+/// Random 96-bit nonce from /dev/urandom (xorshift fallback off-Unix).
+pub fn random_nonce() -> [u8; 12] {
+    let mut nonce = [0u8; 12];
+    if let Ok(mut f) = std::fs::File::open("/dev/urandom") {
+        use std::io::Read as _;
+        if f.read_exact(&mut nonce).is_ok() { return nonce; }
+    }
+    static CTR: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let c = CTR.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let seed = (crate::util::now_ms() as u64) ^ ((std::process::id() as u64) << 32) ^ c.wrapping_mul(0x9E3779B97F4A7C15);
+    let mut x = seed | 1;
+    for i in 0..12 { x ^= x << 13; x ^= x >> 7; x ^= x << 17; nonce[i] = x as u8; }
+    nonce
+}
+
 /// Encrypt a secret: output = "enc:v1:" + b64(nonce || ciphertext || mac32).
 pub fn encrypt_secret(key: &[u8; 32], plaintext: &str) -> String {
-    let nonce_bytes = crate::util::now_ms().to_le_bytes();
-    let mut nonce = [0u8; 12];
-    nonce[..8].copy_from_slice(&nonce_bytes);
-    // mix in a cheap entropy source: address of a stack value + pid
-    let stack_marker = 0u8;
-    let addr = &stack_marker as *const u8 as usize;
-    nonce[8..12].copy_from_slice(&(addr as u32 ^ std::process::id()).to_le_bytes());
+    let nonce = random_nonce();
     let mut ct = plaintext.as_bytes().to_vec();
     chacha20_xor(key, &nonce, &mut ct);
     let mac = hmac_sha256(key, &nonce);
@@ -209,7 +226,7 @@ pub fn decrypt_secret(key: &[u8; 32], stored: &str) -> Option<String> {
     nonce.copy_from_slice(nonce_arr);
     let (ct, mac_stored) = rest.split_at(rest.len() - 32);
     let mac = hmac_sha256(key, &blob[..12 + ct.len()]);
-    if mac.as_slice() != mac_stored {
+    if !ct_eq(&mac, mac_stored) {
         return None;
     }
     let mut pt = ct.to_vec();
@@ -267,3 +284,29 @@ mod tests {
         assert!(decrypt_secret(&wrong, &enc).is_none());
     }
 }
+
+#[cfg(test)]
+mod hardening_tests {
+    use super::*;
+    #[test]
+    fn ct_eq_basics() {
+        assert!(ct_eq(b"abc", b"abc"));
+        assert!(!ct_eq(b"abc", b"abd"));
+        assert!(!ct_eq(b"abc", b"abcd"));
+        assert!(ct_eq(b"", b""));
+    }
+    #[test]
+    fn nonces_differ() {
+        assert_ne!(random_nonce(), random_nonce());
+    }
+    #[test]
+    fn same_plaintext_encrypts_differently() {
+        let k = derive_key("pw");
+        let a = encrypt_secret(&k, "same-secret");
+        let b = encrypt_secret(&k, "same-secret");
+        assert_ne!(a, b);
+        assert_eq!(decrypt_secret(&k, &a).as_deref(), Some("same-secret"));
+        assert_eq!(decrypt_secret(&k, &b).as_deref(), Some("same-secret"));
+    }
+}
+

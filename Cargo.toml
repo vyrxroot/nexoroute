@@ -1,6 +1,6 @@
 [package]
 name = "nexoroute"
-version = "3.0.0"
+version = "1.0.0"
 edition = "2021"
 description = "NEXOROUTE — One Infrastructure. Every Model. Every Agent."
 repository = "https://github.com/vyrxroot/nexoroute"

@@ -42,7 +42,7 @@ fn main() {
                 }
             }
             "--help" | "-h" => {
-                println!("NEXOROUTE 3.0.0 — One Infrastructure. Every Model. Every Agent.");
+                println!("NEXOROUTE 1.0.0 — One Infrastructure. Every Model. Every Agent.");
                 println!("Source-available under the NEXOROUTE License v1.0 (see LICENSE). No redistribution.");
                 println!("Usage: nexoroute [--config nexoroute.json]");
                 println!("Dashboard: http://127.0.0.1:20128/");
@@ -82,7 +82,7 @@ fn main() {
             std::process::exit(1);
         }
     };
-    println!("[nexoroute] NEXOROUTE 3.0.0 — One Infrastructure. Every Model. Every Agent.");
+    println!("[nexoroute] NEXOROUTE 1.0.0 — One Infrastructure. Every Model. Every Agent.");
     println!("[nexoroute] listening on http://{}", addr);
     println!("[nexoroute] dashboard: http://{}/", addr);
     println!("[nexoroute] providers={} agents={} combos={}", state.providers.len(), state.cfg.agents.len(), state.cfg.combos.len());
