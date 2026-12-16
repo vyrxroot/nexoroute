@@ -1,0 +1,25 @@
+# NEXOROUTE on any Docker host (VPS / home server / NAS / laptop):
+#   docker compose up -d
+#   dashboard: http://localhost:20128
+services:
+  nexoroute:
+    build: .
+    image: nexoroute:latest
+    container_name: nexoroute
+    restart: unless-stopped
+    ports:
+      - "20128:20128"
+    environment:
+      # Provider keys are read via env:VAR in nexoroute.json — set them in
+      # a local .env file (never commit it) or your hosting panel.
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      NEXOROUTE_VK_ALICE: ${NEXOROUTE_VK_ALICE:-}
+    volumes:
+      # Your real config lives on the host; edit it without rebuilding.
+      - ./nexoroute.json:/app/nexoroute.json:ro
+      # Optional SQLite persistence (enable storage_path in config first):
+      # - ./data:/app/data
+    # Run as non-root in production:
+    # user: "1000:1000"

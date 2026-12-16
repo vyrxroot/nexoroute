@@ -1,0 +1,135 @@
+NEXOROUTE SOURCE-AVAILABLE LICENSE
+Version 1.0 — Effective 2026-12-16
+
+Copyright (c) 2026 Alireza Mohammadi Sani (@vyrxroot). All rights reserved.
+
+NEXOROUTE (the "Software") is source-available, NOT open source.
+The source code is published for transparency, audit and self-hosting.
+All rights not expressly granted below are reserved by the copyright owner.
+
+======================================================================
+1. DEFINITIONS
+======================================================================
+"Software" means the NEXOROUTE source code, compiled binaries, and all
+associated files in this repository, including documentation and assets.
+"Owner" means Alireza Mohammadi Sani (@vyrxroot), the copyright holder.
+"You" means any person or entity exercising rights under this License.
+
+======================================================================
+2. GRANT — WHAT YOU MAY DO (without a commercial license)
+======================================================================
+Subject to full compliance with this License, the Owner grants You a
+non-exclusive, non-transferable, royalty-free, revocable license to:
+
+  a) Download, compile and run the Software on computers and servers
+     You own or rent — including personal devices, workstations,
+     home servers, VPS, dedicated servers and shared hosting —
+     for Your own personal use or Your organization's internal use.
+
+  b) Use the Software as an AI gateway/router for Your own agents,
+     applications and workflows (internal business use).
+
+  c) Read, audit and study the source code.
+
+  d) Modify the Software for Your own internal use, provided that
+     modified copies are NEVER redistributed (see Section 3).
+
+  e) Deploy unmodified copies on hosting infrastructure You rent,
+     exclusively to serve Yourself or Your own organization.
+
+======================================================================
+3. RESTRICTIONS — WHAT YOU MAY NOT DO
+======================================================================
+Without prior written permission from the Owner, You may NOT:
+
+  a) REDISTRIBUTE the Software or any part of it — source or binary,
+     modified or unmodified — in any form or medium, including but
+     not limited to publishing it on GitHub, GitLab, Bitbucket or any
+     other code-hosting, file-sharing or mirror service.
+
+  b) Copy, fork-for-publication, mirror, re-upload, or re-publish the
+     Software (in whole or in substantial part) under Your own name,
+     account, organization or brand.
+
+  c) Sell, rent, lease, sublicense, or otherwise commercialize the
+     Software or copies/derivatives of it.
+
+  d) Offer the Software as a hosted, managed or SaaS service to third
+     parties, or embed it in a product/service distributed to third
+     parties, without a commercial license from the Owner.
+
+  e) Remove, alter or obscure any copyright, license, attribution or
+     ownership notice in the Software.
+
+  f) Claim authorship of, or ownership rights in, the Software or any
+     substantial part of it.
+
+  g) Use the name "NEXOROUTE", its logo or branding to imply endorsement
+     or authorship of any copy or derivative (trademark rights reserved).
+
+  h) Circumvent, remove or disable any license, attribution or
+     protection mechanism present in the Software.
+
+======================================================================
+4. OWNERSHIP
+======================================================================
+The Software is and remains the exclusive intellectual property of the
+Owner. This License grants a right to USE the Software under the terms
+above; it does not transfer any ownership, copyright or title.
+
+Third-party components bundled with the Software (see NOTICE) remain
+under their own licenses, which are unaffected by this License.
+
+======================================================================
+5. ENFORCEMENT — UNAUTHORIZED COPIES WILL BE TAKEN DOWN
+======================================================================
+Any redistribution, republication or commercial use without permission
+is copyright infringement. The Owner actively monitors for unauthorized
+copies and will, without limitation:
+
+  a) File DMCA / copyright takedown notices with GitHub, GitLab and any
+     hosting provider or mirror where an unauthorized copy appears,
+     requesting immediate removal of the infringing repository/files.
+
+  b) Report infringing accounts to the platform for repeat-infringement
+     termination.
+
+  c) Pursue all available legal remedies and damages under applicable
+     copyright law.
+
+If You received a copy of this Software from anyone other than the
+Owner's official repository (github.com/vyrxroot/nexoroute), that copy
+is unauthorized. Do not use or redistribute it; report it to the Owner.
+
+======================================================================
+6. TERMINATION
+======================================================================
+This License terminates automatically and immediately if You breach any
+of its terms. Upon termination You must destroy all copies of the
+Software in Your possession.
+
+======================================================================
+7. COMMERCIAL LICENSING
+======================================================================
+Redistribution rights, hosted-service rights, OEM/embedding rights and
+other commercial uses are available under a separate commercial license.
+Contact the Owner via GitHub: @vyrxroot (github.com/vyrxroot).
+
+======================================================================
+8. DISCLAIMER OF WARRANTY
+======================================================================
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE OWNER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY ARISING FROM THE USE OF THE SOFTWARE.
+
+======================================================================
+9. NO AFFILIATION
+======================================================================
+NEXOROUTE is an independent project. It is not affiliated with, endorsed
+by, or sponsored by OpenAI, Anthropic, Google, or any model provider
+whose APIs it can route to. All provider names are used descriptively.
+
+======================================================================
+Copyright (c) 2026 Alireza Mohammadi Sani (@vyrxroot). All rights reserved.

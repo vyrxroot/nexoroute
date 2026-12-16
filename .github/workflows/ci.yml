@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-test:
+    name: Build & test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build (release)
+        run: cargo build --release --locked
+      - name: Test (release)
+        run: cargo test --release --locked
+      - name: Smoke test (health endpoint)
+        shell: bash
+        run: |
+          cp nexoroute.example.json nexoroute.json
+          ./target/release/nexoroute --config nexoroute.json &
+          PID=$!
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:20128/health >/dev/null; then echo "health OK"; break; fi
+            sleep 1
+          done
+          curl -sf http://127.0.0.1:20128/health || { echo "health FAILED"; kill $PID || true; exit 1; }
+          kill $PID || true
+
+  docker:
+    name: Docker build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t nexoroute:ci .

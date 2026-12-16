@@ -1,0 +1,10 @@
+# Caddy reverse proxy with automatic HTTPS — put in front of NEXOROUTE
+# on a VPS/host with a domain. Caddy obtains and renews certificates itself.
+# Replace gateway.example.com with your domain.
+gateway.example.com {
+    reverse_proxy 127.0.0.1:20128
+    encode gzip
+    log {
+        output file /var/log/caddy/nexoroute.log
+    }
+}

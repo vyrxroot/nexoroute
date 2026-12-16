@@ -1,0 +1,14 @@
+target
+.git
+.github
+work
+dist
+pkg
+data
+*.db
+*.db-shm
+*.db-wal
+*.log
+*.zip
+nexoroute.json
+.env

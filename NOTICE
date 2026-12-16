@@ -1,0 +1,28 @@
+NEXOROUTE — NOTICE
+==================
+
+Copyright (c) 2026 Alireza Mohammadi Sani (@vyrxroot). All rights reserved.
+NEXOROUTE is source-available under the NEXOROUTE Source-Available License
+v1.0 (see LICENSE). It is NOT open source and may not be redistributed.
+
+Third-party components
+----------------------
+NEXOROUTE is built with the following third-party Rust crates, each under
+its own license (full texts ship with the crates / at their repositories):
+
+  - serde, serde_json ......... MIT OR Apache-2.0
+  - rusqlite (bundled SQLite) . MIT
+  - rustls .................... Apache-2.0 OR ISC OR MIT
+  - webpki-roots .............. MPL-2.0
+
+These components are included under their respective licenses; nothing in
+the NEXOROUTE License restricts rights granted by those licenses for the
+components themselves. The NEXOROUTE application code as a whole remains
+under the NEXOROUTE Source-Available License above.
+
+Trademarks
+----------
+"NEXOROUTE" and the NEXOROUTE logo are claimed as trademarks of the Owner.
+OpenAI, Anthropic, Claude, Gemini, Google and all other provider/product
+names mentioned are trademarks of their respective owners; use here is
+descriptive only and implies no affiliation or endorsement.

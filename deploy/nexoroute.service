@@ -1,0 +1,30 @@
+# systemd unit — Linux VPS / dedicated server / home server
+# Install:
+#   sudo cp deploy/nexoroute.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now nexoroute
+#   journalctl -u nexoroute -f
+[Unit]
+Description=NEXOROUTE — Universal AI Gateway
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Create a dedicated user: sudo useradd -r -s /usr/sbin/nologin nexoroute
+User=nexoroute
+Group=nexoroute
+WorkingDirectory=/opt/nexoroute
+ExecStart=/opt/nexoroute/nexoroute --config /opt/nexoroute/nexoroute.json
+Restart=on-failure
+RestartSec=3
+# Hardening
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/opt/nexoroute
+EnvironmentFile=-/opt/nexoroute/.env
+
+[Install]
+WantedBy=multi-user.target

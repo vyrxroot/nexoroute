@@ -1,0 +1,34 @@
+# Build output
+/target/
+**/*.rs.bk
+
+# Runtime data (never commit)
+/data/
+*.db
+*.db-shm
+*.db-wal
+*.log
+*.pid
+
+# Real configuration & secrets (use nexoroute.example.json / .env.example)
+nexoroute.json
+.env
+*.pem
+*.key
+*.p12
+*.pfx
+tokens*.json
+oauth*.json
+
+# Packaging leftovers
+dist/
+pkg/
+work/
+*.zip
+*.tar.gz
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
