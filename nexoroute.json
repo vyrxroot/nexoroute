@@ -1,0 +1,202 @@
+{
+  "port": 20128,
+  "host": "127.0.0.1",
+  "workers": 2,
+  "max_body_bytes": 8388608,
+  "cache_max_bytes": 131072,
+  "cache_ttl_secs": 300,
+  "request_log_max": 50,
+  "retry_budget_secs": 600,
+  "probe_interval_ms": 10,
+  "probe_timeout_ms": 1500,
+  "probe_max_inflight": 4,
+  "routing_mode": "auto",
+  "providers": [
+    {
+      "id": "demo-a",
+      "kind": "demo",
+      "base_url": "",
+      "models": [
+        "demo-fast",
+        "demo-smart"
+      ],
+      "quota_daily_requests": 3,
+      "quota_daily_tokens": 100000,
+      "price_per_1k_input": 0.0,
+      "price_per_1k_output": 0.0
+    },
+    {
+      "id": "demo-b",
+      "kind": "demo",
+      "base_url": "",
+      "models": [
+        "demo-fast",
+        "demo-smart"
+      ],
+      "quota_daily_requests": 100000,
+      "quota_daily_tokens": 10000000,
+      "price_per_1k_input": 0.001,
+      "price_per_1k_output": 0.002
+    },
+    {
+      "id": "openai",
+      "kind": "openai",
+      "base_url": "https://api.openai.com",
+      "api_key": "env:OPENAI_API_KEY",
+      "models": [
+        "gpt-4o-mini",
+        "gpt-4o"
+      ],
+      "quota_daily_requests": 1000,
+      "quota_daily_tokens": 1000000,
+      "quota_rpm": 60,
+      "price_per_1k_input": 0.15,
+      "price_per_1k_output": 0.6
+    },
+    {
+      "id": "anthropic",
+      "kind": "anthropic",
+      "base_url": "https://api.anthropic.com",
+      "api_key": "env:ANTHROPIC_API_KEY",
+      "models": [
+        "claude-sonnet-4-5",
+        "claude-haiku-4-5"
+      ],
+      "quota_daily_requests": 500,
+      "price_per_1k_input": 3.0,
+      "price_per_1k_output": 15.0
+    },
+    {
+      "id": "gemini",
+      "kind": "gemini",
+      "base_url": "https://generativelanguage.googleapis.com",
+      "api_key": "env:GEMINI_API_KEY",
+      "models": [
+        "gemini-2.5-flash",
+        "gemini-2.5-pro"
+      ],
+      "quota_daily_requests": 1500,
+      "price_per_1k_input": 0.3,
+      "price_per_1k_output": 2.5
+    },
+    {
+      "id": "ollama",
+      "kind": "openai",
+      "base_url": "http://127.0.0.1:11434",
+      "models": [
+        "llama3.2",
+        "qwen2.5-coder"
+      ],
+      "price_per_1k_input": 0.0,
+      "price_per_1k_output": 0.0
+    }
+  ],
+  "agents": [
+    {
+      "id": "coder",
+      "model": "coding",
+      "cascade": [
+        "smart",
+        "fast"
+      ],
+      "daily_budget_usd": 5.0,
+      "max_requests_per_minute": 60,
+      "cache_ttl_secs": 60
+    },
+    {
+      "id": "researcher",
+      "model": "smart",
+      "cascade": [
+        "best",
+        "cheap"
+      ],
+      "daily_budget_usd": 2.0
+    },
+    {
+      "id": "cheapbot",
+      "model": "free",
+      "cascade": [
+        "cheap",
+        "fast"
+      ],
+      "daily_budget_usd": 0.5
+    }
+  ],
+  "combos": [
+    {
+      "id": "workhorse",
+      "models": [
+        "coding",
+        "smart",
+        "fast"
+      ]
+    },
+    {
+      "id": "budget",
+      "models": [
+        "free",
+        "cheap",
+        "fast"
+      ]
+    }
+  ],
+  "api_keys": [],
+  "routing_strategy": "quota",
+  "rtk_enabled": false,
+  "max_concurrent_total": 0,
+  "virtual_keys": [
+    {
+      "key": "env:NEXOROUTE_VK_ALICE",
+      "name": "alice",
+      "team": "eng",
+      "user": "alice",
+      "daily_budget_usd": 5.0,
+      "monthly_budget_usd": 100.0,
+      "max_rpm": 120,
+      "max_tpm": 200000,
+      "allowed_models": [
+        "smart",
+        "fast",
+        "coding"
+      ],
+      "metadata": {
+        "cost_center": "cc-1"
+      }
+    }
+  ],
+  "guardrails": {
+    "enabled": true,
+    "mode": "block",
+    "redact_pii": true,
+    "block_injection": true,
+    "block_patterns": [],
+    "allow_patterns": []
+  },
+  "semantic_cache": {
+    "enabled": true,
+    "threshold": 0.92,
+    "max_entries": 64
+  },
+  "storage_path": "",
+  "routing_rules": [
+    {
+      "id": "vip-fast",
+      "header": "x-vip",
+      "header_value": "1",
+      "model": "fast"
+    },
+    {
+      "id": "canary-smart",
+      "body_contains": "beta",
+      "model": "smart",
+      "canary_percent": 10
+    }
+  ],
+  "a2a": {
+    "enabled": true,
+    "name": "nexoroute"
+  },
+  "mcp_servers": [],
+  "alert_webhook": "",
+  "alert_threshold": 0.9
+}
