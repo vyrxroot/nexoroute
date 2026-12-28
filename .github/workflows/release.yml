@@ -2,6 +2,8 @@ name: Release
 
 on:
   push:
+    branches:
+      - main
     tags:
       - "v*"
   workflow_dispatch:
@@ -82,9 +84,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          VERSION="${GITHUB_REF_NAME#v}"
-          if [ -z "$VERSION" ] || [ "$GITHUB_REF_TYPE" != "tag" ]; then
-            VERSION="$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)"
+          VERSION="$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            VERSION="${GITHUB_REF_NAME#v}"
           fi
           BIN="nexoroute"
           if [ "${{ matrix.archive }}" = "zip" ]; then BIN="nexoroute.exe"; fi
@@ -110,9 +112,21 @@ jobs:
   release:
     name: Publish release
     needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: ver
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            V="${GITHUB_REF_NAME#v}"
+          else
+            V="$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)"
+          fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+
       - uses: actions/download-artifact@v4
         with:
           path: dist
@@ -121,10 +135,34 @@ jobs:
       - name: List files
         run: ls -lh dist
 
+      - name: Check existing release
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "v${{ steps.ver.outputs.version }}" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Create GitHub release
+        if: steps.check.outputs.exists == 'false'
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: v${{ steps.ver.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          name: NEXOROUTE ${{ steps.ver.outputs.version }}
+          body: |
+            First public beta of NEXOROUTE ${{ steps.ver.outputs.version }}.
+
+            Prebuilt binaries for Linux (x86_64, aarch64), Windows (x86_64) and
+            macOS (x86_64, aarch64). Each archive contains the binary,
+            `nexoroute.json`, `README.md` and `LICENSE`.
+
+            This is a beta: it builds and runs, but it has not been
+            battle-tested under heavy production load.
           files: dist/*
           generate_release_notes: true
           draft: false
-          prerelease: false
+          prerelease: true
